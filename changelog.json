@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "License: production use depends on good standing under any commercial agreement with the Licensor, and the license gains a termination clause with a 30-day cure period"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.6.1"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Opt-in terminalReserveBytes preserves one attempt and UTF-8 payload capacity without increasing channel limits. emitTerminal closes before callbacks, preserves redaction, and never retries an ambiguous send. A caller must explicitly supply a compact final record; abrupt worker termination can still prevent delivery.",
 					"kind": "added",
 					"summary": "Reserve bounded worker diagnostic capacity for a one-shot terminal checkpoint",
