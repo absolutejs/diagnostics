@@ -1,5 +1,5 @@
 import { defineManifest } from "@absolutejs/manifest";
-import { Type } from "@sinclair/typebox";
+import { Type } from "typebox";
 import type { BrowserDiagnosticsOptions } from "./browser";
 
 export const manifest = defineManifest<BrowserDiagnosticsOptions>()({
