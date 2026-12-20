@@ -216,6 +216,8 @@ export const defineSupportReportElement = (
   class AbsoluteSupportReportElement extends HTMLElement {
     #controller: SupportModeController | undefined;
     #unsubscribe: (() => void) | undefined;
+    /** The parts of the recording panel that change while it's open. */
+    #recording: { markers: HTMLElement; remaining: HTMLElement } | undefined;
     readonly #root = this.attachShadow({ mode: "open" });
 
     get controller(): SupportModeController | undefined {
@@ -265,7 +267,27 @@ export const defineSupportReportElement = (
       return button;
     }
 
+    /* Every second of a recording ticks the countdown. Only its text
+     * changes: replacing the buttons lost a click in progress and the
+     * keyboard's place among them. */
+    #tickRecording(state: SupportModeSnapshot): void {
+      if (this.#recording === undefined) return;
+      const markers = `Recording diagnostic activity · ${state.markers.length} marker${state.markers.length === 1 ? "" : "s"}`;
+      const remaining =
+        state.endsAt === undefined
+          ? ""
+          : ` · stops in ${Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1_000))}s`;
+      if (this.#recording.markers.textContent !== markers)
+        this.#recording.markers.textContent = markers;
+      this.#recording.remaining.textContent = remaining;
+    }
+
     #render(state: SupportModeSnapshot): void {
+      if (state.phase === "recording" && this.#recording !== undefined) {
+        this.#tickRecording(state);
+        return;
+      }
+      this.#recording = undefined;
       this.#root.replaceChildren();
       const style = document.createElement("style");
       style.textContent = `
@@ -312,11 +334,15 @@ export const defineSupportReportElement = (
         section.append(explanation, label);
       } else if (state.phase === "recording") {
         status.className = "recording";
-        const remaining =
-          state.endsAt === undefined
-            ? ""
-            : ` · stops in ${Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1_000))}s`;
-        status.textContent = `Recording diagnostic activity · ${state.markers.length} marker${state.markers.length === 1 ? "" : "s"}${remaining}`;
+        status.removeAttribute("aria-live");
+        const markers = document.createElement("span");
+        markers.setAttribute("aria-live", "polite");
+        /* A timer is read when asked for, not announced every second. */
+        const remaining = document.createElement("span");
+        remaining.setAttribute("role", "timer");
+        status.append(markers, remaining);
+        this.#recording = { markers, remaining };
+        this.#tickRecording(state);
         actions.append(
           this.#button("Add marker", () => {
             const label = globalThis.prompt?.("Marker label")?.trim();

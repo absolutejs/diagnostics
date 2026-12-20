@@ -8,5 +8,5 @@
     "outDir": "dist",
     "rootDir": "src"
   },
-  "exclude": ["tests"]
+  "exclude": ["changelog", "dist", "node_modules", "tests"]
 }
