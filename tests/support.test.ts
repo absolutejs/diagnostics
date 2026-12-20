@@ -40,6 +40,36 @@ describe("support bundles", () => {
     expect(serialized).not.toContain("private-value");
   });
 
+  test("keeps its buttons while the countdown ticks", async () => {
+    const controller = createSupportModeController({
+      diagnostics: createBrowserDiagnostics({ project: "support-test" }),
+    });
+    const element = document.createElement("absolute-support-report");
+    document.body.append(element);
+    const disconnect = connectSupportReportElements(controller);
+    const root = (element as SupportReportElement).shadowRoot!;
+    controller.start("checkout failed");
+    const buttons = [...root.querySelectorAll("button")];
+    const timer = root.querySelector('[role="timer"]')!;
+    const first = timer.textContent;
+    buttons[1]!.focus();
+    await Bun.sleep(1_200);
+
+    expect(timer.textContent).not.toBe(first);
+    expect([...root.querySelectorAll("button")]).toEqual(buttons);
+    expect(root.activeElement).toBe(buttons[1]!);
+    /* The countdown isn't announced; a new marker is. */
+    expect(timer.closest("[aria-live]")).toBeNull();
+    controller.mark("pressed pay");
+    expect(root.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      "1 marker",
+    );
+    controller.discard();
+    expect(root.querySelector("input")).not.toBeNull();
+    disconnect();
+    element.remove();
+  });
+
   test("runs an explicit record-review-send state machine", async () => {
     const originalFetch = window.fetch;
     window.fetch = (async () =>
