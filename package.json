@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/diagnostics",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "Privacy-first AbsoluteJS Support Mode: bounded browser diagnostics, redacted HAR capture, correlated support bundles, secure lifecycle storage, native UI, and operator tooling.",
   "repository": {
     "type": "git",
@@ -31,6 +31,11 @@
       "types": "./dist/har.d.ts",
       "import": "./dist/har.js",
       "default": "./dist/har.js"
+    },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js",
+      "default": "./dist/health.js"
     },
     "./redact": {
       "types": "./dist/redact.d.ts",
@@ -100,7 +105,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/run.ts src/worker.ts src/browser.ts src/har.ts src/redact.ts src/support.ts src/trace.ts src/ui.ts src/viewer.ts --outdir dist --root ./src --splitting --sourcemap --target=browser && bun build src/playwright.ts src/elysia.ts src/blob.ts src/manifest.ts --outdir dist --root ./src --splitting --sourcemap --target=bun --external playwright --external elysia --external @absolutejs/manifest --external '@absolutejs/manifest/*' --external typebox --external 'typebox/*' && tsc --project tsconfig.build.json && absolute-manifest emit",
+    "build": "rm -rf dist && bun build src/index.ts src/run.ts src/worker.ts src/browser.ts src/har.ts src/redact.ts src/support.ts src/trace.ts src/ui.ts src/viewer.ts --outdir dist --root ./src --splitting --sourcemap --target=browser && bun build src/playwright.ts src/elysia.ts src/blob.ts src/health.ts src/manifest.ts --outdir dist --root ./src --splitting --sourcemap --target=bun --external playwright --external elysia --external @absolutejs/manifest --external '@absolutejs/manifest/*' --external typebox --external 'typebox/*' && tsc --project tsconfig.build.json && absolute-manifest emit",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -152,13 +157,17 @@
   },
   "peerDependencies": {
     "elysia": "^2.0.0-rc.0",
-    "playwright": ">=1.50.0 <2"
+    "playwright": ">=1.50.0 <2",
+    "@absolutejs/health": ">=0.6.0 <0.8.0"
   },
   "peerDependenciesMeta": {
     "elysia": {
       "optional": true
     },
     "playwright": {
+      "optional": true
+    },
+    "@absolutejs/health": {
       "optional": true
     }
   },
@@ -169,6 +178,7 @@
     "elysia": "2.0.0-rc.0",
     "playwright": "1.62.1",
     "prettier": "3.9.6",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@absolutejs/health": "0.7.0"
   }
 }

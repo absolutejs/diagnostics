@@ -143,12 +143,22 @@ const redactUnknown = (
   if (depth >= 12) return "[TRUNCATED]";
   if (seen.has(value)) return "[CIRCULAR]";
   seen.add(value);
+  // A `{ name, value }` pair (a header or cookie written out as data) is
+  // sensitive by its name, not its key: the audit refuses it otherwise.
+  const pairName = Array.isArray(value)
+    ? undefined
+    : (value as Record<string, unknown>).name;
+  const sensitivePair =
+    typeof pairName === "string" &&
+    (SENSITIVE_HEADER.test(pairName) || SENSITIVE_FIELD.test(pairName));
   const redacted = Array.isArray(value)
     ? value.map((item) => redactUnknown(item, undefined, seen, depth + 1))
     : Object.fromEntries(
         Object.entries(value).map(([childKey, child]) => [
           childKey,
-          redactUnknown(child, childKey, seen, depth + 1),
+          sensitivePair && childKey === "value"
+            ? REDACTED
+            : redactUnknown(child, childKey, seen, depth + 1),
         ]),
       );
   seen.delete(value);

@@ -301,6 +301,34 @@ complete desktop-browser HAR. Capturing native iPhone Safari with Web Inspector
 still requires Apple's supported Mac-connected workflow; this package cannot
 bypass platform security boundaries.
 
+## Health
+
+`@absolutejs/diagnostics/health` has checks for `@absolutejs/health`. Nothing
+to wire: `createDiagnosticBlobCaptureStore` records its storage calls, the
+captures it can't read back and each purge, and `diagnosticsPlugin` records
+captures the privacy audit refused. Wrap any other capture store with
+`watchDiagnosticCaptureStore`.
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createDiagnosticsHealthChecks } from "@absolutejs/diagnostics/health";
+
+const checker = createHealthChecker({
+  checks: createDiagnosticsHealthChecks({ purgeEveryMs: 60 * 60_000 }),
+});
+```
+
+| Check                   | Watches                                                                   | Fails                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `diagnostics_store`     | storage calls, and captures that can't be read back                       | 3 in a row, half of at least 5, or at once for refused credentials                    |
+| `diagnostics_retention` | with `purgeEveryMs`: each `purgeExpired`, and how long since one finished | when purges fail; warns when none finished in twice `purgeEveryMs`                    |
+| `diagnostics_intake`    | captures accepted, and those the privacy audit refused                    | never: a run of refusals warns, since it usually means redaction is missing a pattern |
+
+`purgeExpired` also removes captures it can't read back, which could never be
+downloaded and would otherwise be kept past any retention, and reports each
+as a `diagnostic.unreadable` lifecycle event. Messages name operations and
+outcome kinds only: never a capture id, URL, header or body.
+
 ## API
 
 ```ts

@@ -1,3 +1,10 @@
+import {
+  recordDiagnosticsFailure,
+  recordDiagnosticsProblem,
+  recordDiagnosticsPurge,
+  recordDiagnosticsSuccess,
+  watchDiagnosticsCalls,
+} from "./healthLog";
 import type {
   DiagnosticCaptureStore,
   DiagnosticLifecycleEvent,
@@ -63,11 +70,14 @@ const captureValue = (value: unknown): value is StoredDiagnosticCapture => {
   );
 };
 
+/** Records its storage calls, the captures it can't read back, and each
+ *  purge, for `@absolutejs/diagnostics/health`. */
 export const createDiagnosticBlobCaptureStore = (
   options: DiagnosticBlobCaptureStoreOptions,
 ): DiagnosticBlobCaptureStore => {
   const prefix = (options.prefix ?? "diagnostics").replace(/^\/+|\/+$/gu, "");
   const clock = options.clock ?? Date.now;
+  const blob = watchDiagnosticsCalls("store", options.blob);
   const maximum = options.maxBytes ?? 10_000_000;
   const keyFor = (id: string): string => {
     if (!VALID_ID.test(id)) throw new Error("Invalid diagnostic capture id.");
@@ -93,22 +103,32 @@ export const createDiagnosticBlobCaptureStore = (
       if (locks.get(id) === queued) locks.delete(id);
     }
   };
-  const get = async (id: string): Promise<StoredDiagnosticCapture | null> => {
-    const bytes = await options.blob.get(keyFor(id));
-    if (bytes === null) return null;
+  /* Absent, or present but unreadable (corrupt or not a capture): an
+   * unreadable one is recorded, since it reads to callers as "gone". */
+  const read = async (
+    id: string,
+  ): Promise<StoredDiagnosticCapture | "absent" | "unreadable"> => {
+    const bytes = await blob.get(keyFor(id));
+    if (bytes === null) return "absent";
     try {
       const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-      return captureValue(parsed) ? parsed : null;
+      if (captureValue(parsed)) return parsed;
     } catch {
-      return null;
+      // Falls through to unreadable.
     }
+    recordDiagnosticsProblem("store", "capture", "protocol");
+    return "unreadable";
+  };
+  const get = async (id: string): Promise<StoredDiagnosticCapture | null> => {
+    const capture = await read(id);
+    return typeof capture === "string" ? null : capture;
   };
   const put = async (capture: StoredDiagnosticCapture): Promise<void> => {
     const serialized = JSON.stringify(capture);
     if (new TextEncoder().encode(serialized).byteLength > maximum) {
       throw new Error("Diagnostic capture exceeds the blob-store limit.");
     }
-    await options.blob.put(keyFor(capture.id), serialized, {
+    await blob.put(keyFor(capture.id), serialized, {
       contentType: "application/json",
       maxBytes: maximum,
       metadata: {
@@ -119,7 +139,7 @@ export const createDiagnosticBlobCaptureStore = (
       },
     });
   };
-  const remove = (id: string): Promise<void> => options.blob.delete(keyFor(id));
+  const remove = (id: string): Promise<void> => blob.delete(keyFor(id));
 
   const consume = (id: string, at: number) =>
     withLock(id, async () => {
@@ -151,38 +171,64 @@ export const createDiagnosticBlobCaptureStore = (
       return capture;
     });
 
+  const purge = async (at: number) => {
+    let cursor: string | undefined;
+    let purged = 0;
+    do {
+      const page = await blob.list({
+        ...(cursor === undefined ? {} : { cursor }),
+        limit: 500,
+        prefix: `${prefix}/`,
+      });
+      for (const object of page.objects) {
+        const id = object.key
+          .slice(`${prefix}/`.length)
+          .replace(/\.json$/u, "");
+        if (!VALID_ID.test(id)) continue;
+        const capture = await read(id);
+        if (capture === "unreadable") {
+          await remove(id);
+          await options.onLifecycleEvent?.({
+            at,
+            id,
+            kind: "diagnostic.unreadable",
+          });
+          purged += 1;
+          continue;
+        }
+        if (capture === "absent") continue;
+        if (capture.expiresAt !== undefined && capture.expiresAt <= at) {
+          await remove(id);
+          await options.onLifecycleEvent?.({
+            at,
+            id,
+            kind: "diagnostic.expired",
+          });
+          purged += 1;
+        }
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor !== undefined);
+    return purged;
+  };
+
   return {
     ...(options.singleWriter === true ? { consume } : {}),
     delete: remove,
     get,
+    /** Removes expired captures, and captures that can't be read back
+     *  (they can never be downloaded, and keeping them would outlive any
+     *  retention policy). Returns how many it removed. */
     purgeExpired: async (at = clock()) => {
-      let cursor: string | undefined;
-      let purged = 0;
-      do {
-        const page = await options.blob.list({
-          ...(cursor === undefined ? {} : { cursor }),
-          limit: 500,
-          prefix: `${prefix}/`,
-        });
-        for (const object of page.objects) {
-          const id = object.key
-            .slice(`${prefix}/`.length)
-            .replace(/\.json$/u, "");
-          if (!VALID_ID.test(id)) continue;
-          const capture = await get(id);
-          if (capture?.expiresAt !== undefined && capture.expiresAt <= at) {
-            await remove(id);
-            await options.onLifecycleEvent?.({
-              at,
-              id,
-              kind: "diagnostic.expired",
-            });
-            purged += 1;
-          }
-        }
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor !== undefined);
-      return purged;
+      try {
+        const purged = await purge(at);
+        recordDiagnosticsSuccess("purge", "expired");
+        recordDiagnosticsPurge();
+        return purged;
+      } catch (error) {
+        recordDiagnosticsFailure("purge", "expired", error);
+        throw error;
+      }
     },
     put,
   };
