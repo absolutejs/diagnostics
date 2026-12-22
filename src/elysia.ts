@@ -1,3 +1,7 @@
+import {
+  recordDiagnosticsProblem,
+  recordDiagnosticsSuccess,
+} from "./healthLog";
 import { Elysia, t } from "elysia";
 import {
   DIAGNOSTIC_ARCHIVE_VERSION,
@@ -101,7 +105,9 @@ export type DiagnosticLifecycleEvent = {
     | "diagnostic.captured"
     | "diagnostic.deleted"
     | "diagnostic.downloaded"
-    | "diagnostic.expired";
+    | "diagnostic.expired"
+    /** Removed by a purge because it couldn't be read back. */
+    | "diagnostic.unreadable";
 };
 
 export type DiagnosticsPluginOptions = {
@@ -268,7 +274,14 @@ export const diagnosticsPlugin = (options: DiagnosticsPluginOptions) => {
           });
           archive = supportBundle.archive;
           har = supportBundle.har;
-        } catch {
+        } catch (caught) {
+          // Only the redaction audit's refusal is a privacy signal; a bad
+          // expiry is the client's mistake.
+          if (
+            caught instanceof Error &&
+            caught.message.startsWith("Support bundle redaction audit failed")
+          )
+            recordDiagnosticsProblem("intake", "support bundle", "rejected");
           set.status = 422;
           return {
             error: "Diagnostic support bundle failed its privacy audit.",
@@ -285,6 +298,7 @@ export const diagnosticsPlugin = (options: DiagnosticsPluginOptions) => {
         try {
           const result = redactHarText(body.har, options.harRedaction);
           if (!result.audit.safeToShare) {
+            recordDiagnosticsProblem("intake", "har", "rejected");
             set.status = 422;
             return { error: "Diagnostic HAR failed the redaction audit." };
           }
@@ -295,6 +309,8 @@ export const diagnosticsPlugin = (options: DiagnosticsPluginOptions) => {
         }
       }
       if (har === undefined || !auditDiagnosticText(har).safeToShare) {
+        if (har !== undefined)
+          recordDiagnosticsProblem("intake", "export", "rejected");
         set.status = 422;
         return { error: "Diagnostic export failed the redaction audit." };
       }
@@ -323,6 +339,14 @@ export const diagnosticsPlugin = (options: DiagnosticsPluginOptions) => {
         receivedAt,
         ...(supportBundle === undefined ? {} : { supportBundle }),
       });
+      recordDiagnosticsSuccess(
+        "intake",
+        supportBundle !== undefined
+          ? "support bundle"
+          : body.har !== undefined && archive === undefined
+            ? "har"
+            : "export",
+      );
       await options.onLifecycleEvent?.({
         at: receivedAt,
         id,
