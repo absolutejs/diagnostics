@@ -128,6 +128,17 @@ const stringBody = (body: BodyInit | null | undefined): string | undefined => {
 export const createBrowserDiagnostics = (
   options: BrowserDiagnosticsOptions,
 ): BrowserDiagnostics => {
+  const maximumConsole =
+    options.maxConsoleEntries ?? DEFAULT_MAX_CONSOLE_ENTRIES;
+  const maximumNetwork =
+    options.maxNetworkEntries ?? DEFAULT_MAX_NETWORK_ENTRIES;
+  for (const [key, value] of Object.entries({
+    maxConsoleEntries: maximumConsole,
+    maxNetworkEntries: maximumNetwork,
+  })) {
+    if (!Number.isSafeInteger(value) || value < 0)
+      throw new RangeError(key + " must be a nonnegative safe integer.");
+  }
   let current: BrowserDiagnosticSession | undefined;
 
   const start = (
@@ -137,10 +148,6 @@ export const createBrowserDiagnostics = (
     const id = randomId();
     const startedAt = Date.now();
     const maximumBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-    const maximumConsole =
-      options.maxConsoleEntries ?? DEFAULT_MAX_CONSOLE_ENTRIES;
-    const maximumNetwork =
-      options.maxNetworkEntries ?? DEFAULT_MAX_NETWORK_ENTRIES;
     const redaction: RedactionOptions = {
       ...(options.bodyCapture?.maxBodyBytes === undefined
         ? {}
@@ -626,9 +633,9 @@ export const createBrowserDiagnostics = (
       if (!stopped) {
         stopped = true;
         for (const cleanup of cleanups.splice(0)) cleanup();
+        current = undefined;
         await Promise.allSettled([...pending]);
         endedAt = Date.now();
-        current = undefined;
       }
       return snapshot();
     };

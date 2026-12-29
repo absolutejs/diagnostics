@@ -80,3 +80,30 @@ describe("browser diagnostics", () => {
     window.fetch = originalFetch;
   });
 });
+
+test("invalid entry limits are rejected before capture and zero disables retention", async () => {
+  for (const key of ["maxConsoleEntries", "maxNetworkEntries"]) {
+    for (const invalid of [-1, NaN, Infinity, 1.5]) {
+      expect(() =>
+        createBrowserDiagnostics({ project: "test", [key]: invalid }),
+      ).toThrow(key);
+    }
+  }
+  const session = createBrowserDiagnostics({
+    project: "test",
+    maxConsoleEntries: 0,
+    maxNetworkEntries: 0,
+  }).start();
+  expect((await session.stop()).network).toHaveLength(0);
+});
+
+test("immediate restart after stop does not reuse or clear the wrong browser session", async () => {
+  const diagnostics = createBrowserDiagnostics({ project: "restart" });
+  const first = diagnostics.start();
+  const stopping = first.stop();
+  const next = diagnostics.start();
+  await stopping;
+  expect(next.id).not.toBe(first.id);
+  expect(diagnostics.active()).toBe(next);
+  await next.stop();
+});
