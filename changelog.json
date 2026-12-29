@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review support recording, body capture, worker budgets and run evidence with package-owned Doctor checks.",
+					"symbols": [
+						"createBrowserDiagnostics"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.7.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Prevent discarded support sessions from submitting pending bundles or overwriting later sessions, isolate immediate browser restarts and reject invalid entry limits.",
 					"symbols": [
