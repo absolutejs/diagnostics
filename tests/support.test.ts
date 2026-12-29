@@ -139,3 +139,48 @@ describe("support bundles", () => {
     element.remove();
   });
 });
+
+test("discard during support assembly prevents submission and preserves a new recording", async () => {
+  const context = Promise.withResolvers<Record<string, unknown>>();
+  const entered = Promise.withResolvers<void>();
+  let submitted = 0;
+  const controller = createSupportModeController({
+    diagnostics: createBrowserDiagnostics({ project: "test" }),
+    context: () => {
+      entered.resolve();
+      return context.promise;
+    },
+    submit: async () => {
+      submitted++;
+    },
+    maxDurationMs: 0,
+  });
+  controller.start("first");
+  const pending = controller.send();
+  await entered.promise;
+  controller.discard();
+  controller.start("next");
+  context.resolve({});
+  const outcome = await Promise.allSettled([pending]);
+  const snapshot = controller.snapshot();
+  controller.discard();
+  expect(submitted).toBe(0);
+  expect(outcome[0]?.status).toBe("rejected");
+  expect(snapshot.phase).toBe("recording");
+  expect(snapshot.bundle).toBeUndefined();
+});
+test("discard during submission keeps late completion out of the idle controller", async () => {
+  const transport = Promise.withResolvers<void>();
+  const controller = createSupportModeController({
+    diagnostics: createBrowserDiagnostics({ project: "test" }),
+    submit: () => transport.promise,
+    maxDurationMs: 0,
+  });
+  controller.start("test");
+  await controller.stop();
+  const sending = controller.send();
+  controller.discard();
+  transport.resolve();
+  await sending;
+  expect(controller.snapshot().phase).toBe("idle");
+});

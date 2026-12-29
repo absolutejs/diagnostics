@@ -52,6 +52,12 @@ const messageFrom = (caught: unknown): string =>
 export const createSupportModeController = (
   options: SupportModeControllerOptions,
 ): SupportModeController => {
+  // Async work from a discarded recording must never publish into its successor.
+  let generation = 0;
+  const ensureCurrent = (ticket: number) => {
+    if (ticket !== generation)
+      throw new Error("Support recording was discarded.");
+  };
   let phase: SupportModePhase = "idle";
   let session: BrowserDiagnosticSession | undefined;
   let bundle: SupportBundle | undefined;
@@ -89,13 +95,16 @@ export const createSupportModeController = (
       throw new Error("No support recording is active.");
     }
     clearTimer();
+    const ticket = generation;
     const archive = await session.stop();
+    ensureCurrent(ticket);
     session = undefined;
     const [context, issueFingerprints, traceIds] = await Promise.all([
       options.context?.(),
       options.issueFingerprints?.(),
       options.traceIds?.(),
     ]);
+    ensureCurrent(ticket);
     const createOptions: CreateSupportBundleOptions = {
       archive,
       markers,
@@ -115,8 +124,9 @@ export const createSupportModeController = (
 
   return {
     discard: () => {
+      generation++;
       clearTimer();
-      void session?.stop();
+      void session?.stop().catch(() => undefined);
       session = undefined;
       bundle = undefined;
       error = undefined;
@@ -143,7 +153,9 @@ export const createSupportModeController = (
       publish();
     },
     send: async () => {
+      const ticket = generation;
       const ready = bundle ?? (await stop());
+      ensureCurrent(ticket);
       if (options.submit === undefined) {
         throw new Error("No support bundle submit transport is configured.");
       }
@@ -151,11 +163,14 @@ export const createSupportModeController = (
       error = undefined;
       publish();
       try {
+        ensureCurrent(ticket);
         await options.submit(ready);
+        if (ticket !== generation) return ready;
         phase = "sent";
         publish();
         return ready;
       } catch (caught) {
+        if (ticket !== generation) throw caught;
         phase = "reviewing";
         error = messageFrom(caught);
         publish();
@@ -176,8 +191,11 @@ export const createSupportModeController = (
       const maximum = options.maxDurationMs ?? 10 * 60_000;
       if (maximum > 0) {
         endsAt = Date.now() + maximum;
+        const ticket = generation;
         timer = setTimeout(() => {
+          if (ticket !== generation) return;
           void stop().catch((caught: unknown) => {
+            if (ticket !== generation) return;
             error = messageFrom(caught);
             publish();
           });
