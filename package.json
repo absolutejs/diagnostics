@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/diagnostics",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Privacy-first AbsoluteJS Support Mode: bounded browser diagnostics, redacted HAR capture, correlated support bundles, secure lifecycle storage, native UI, and operator tooling.",
   "repository": {
     "type": "git",
@@ -92,7 +92,8 @@
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js",
       "default": "./dist/worker.js"
-    }
+    },
+    "./diagnostics": "./diagnostics.mjs"
   },
   "publishConfig": {
     "access": "public"
@@ -102,7 +103,8 @@
     "LICENSE",
     "README.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts src/run.ts src/worker.ts src/browser.ts src/har.ts src/redact.ts src/support.ts src/trace.ts src/ui.ts src/viewer.ts --outdir dist --root ./src --splitting --sourcemap --target=browser && bun build src/playwright.ts src/elysia.ts src/blob.ts src/health.ts src/manifest.ts --outdir dist --root ./src --splitting --sourcemap --target=bun --external playwright --external elysia --external @absolutejs/manifest --external '@absolutejs/manifest/*' --external typebox --external 'typebox/*' && tsc --project tsconfig.build.json && absolute-manifest emit",
@@ -149,7 +151,9 @@
         "range": ">=1.50.0 <2",
         "tested": "1.62.1"
       }
-    }
+    },
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "dependencies": {
     "@absolutejs/manifest": "^0.10.0",
